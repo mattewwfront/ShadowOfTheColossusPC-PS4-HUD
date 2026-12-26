@@ -2,11 +2,13 @@
 // PS4-inspired gameplay HUD for Shadow of the Colossus (SCUS-97472).
 //
 // The values come from the game's own player globals:
-//   0x011E3EE4 life, 0x011E3EE0 grip,
+//   0x011E3EE4 life, 0x011E3EE0 grip, 0x011E3EE8 attack charge (0..100: charged
+//   sword stab, bow draw and charged jump, raised by updatePowerWork),
 //   _gameFWorkChk (+0x01465B70) entry 11 maximum life and entry 12 maximum grip.
 // The drawing uses only raylib primitives and sits over the game picture,
 // anchored to the picture's bottom-right corner like the 2018 remake:
-// a yellow grip circle with a tail above the health bar.
+// a yellow grip circle with a tail above the health bar. While the attack
+// charge builds, a white light fills the circle from its centre.
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,7 @@ namespace ps4hud
     constexpr uint32_t kRamSize = 0x02000000u;
     constexpr uint32_t kLifeAddress = 0x011E3EE4u;
     constexpr uint32_t kGripAddress = 0x011E3EE0u;
+    constexpr uint32_t kChargeAddress = 0x011E3EE8u; // attack power, 0..100
     constexpr uint32_t kGameFWork = 0x01465B70u;
     constexpr uint32_t kTitleActive = 0x01466DB4u; // title menu, backdrop or options
     constexpr uint32_t kAttractMode = 0x01465E38u; // title attract mode
@@ -30,6 +33,7 @@ namespace ps4hud
     {
         float life = 0.0f, lifeMax = 0.0f;
         float grip = 0.0f, gripMax = 0.0f;
+        float charge = 0.0f; // 0..100, strength of the charged stab, bow or jump
         bool visible = false;
     };
 
@@ -67,6 +71,9 @@ namespace ps4hud
 
         g.life = readF32(ram, kLifeAddress);
         g.grip = readF32(ram, kGripAddress);
+        g.charge = readF32(ram, kChargeAddress);
+        if (!std::isfinite(g.charge) || g.charge < 0.0f || g.charge > 100.0f)
+            g.charge = 0.0f;
         g.lifeMax = readF32(ram, maxima + 11u * sizeof(float));
         g.gripMax = readF32(ram, maxima + 12u * sizeof(float));
 
@@ -147,7 +154,7 @@ namespace ps4hud
     }
 
     inline void gripGauge(float circleX, float circleY, float radius, float maxGrip, float fraction,
-                          Color frame, Color track, Color fill)
+                          float charge, Color frame, Color track, Color fill)
     {
         // The tail is the maximum grip: it starts as a small circle and
         // extends to the left as the player's maximum grip grows.
@@ -186,6 +193,25 @@ namespace ps4hud
         // Centre disc and a small highlight.
         DrawCircleV(centre, radius * 0.56f, Color{22, 18, 16, 215});
         DrawCircleSector(centre, radius * 0.42f, 200.0f, 260.0f, 12, Color{255, 255, 255, 38});
+
+        // Attack charge: white light grows from the centre until it fills the
+        // circle, like the original gauge. At full charge it pulses.
+        if (charge > 0.001f)
+        {
+            const float c = std::clamp(charge, 0.0f, 1.0f);
+            const float chargeRadius = radius * 0.94f * c;
+            if (chargeRadius > 0.5f)
+            {
+                DrawCircleV(centre, chargeRadius, Color{255, 250, 232, 110});
+                DrawCircleV(centre, chargeRadius * 0.72f, Color{255, 252, 240, 150});
+            }
+            if (c >= 0.995f)
+            {
+                const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 9.0f);
+                DrawRing(centre, radius * 0.58f, radius * 0.94f, 0.0f, 360.0f, 48,
+                         Color{255, 252, 235, static_cast<unsigned char>(110.0f + 110.0f * pulse)});
+            }
+        }
     }
 
     inline void draw(const Gauges &g, Rectangle area)
@@ -200,6 +226,7 @@ namespace ps4hud
 
         const float lifeFrac = g.lifeMax > 0.0f ? std::clamp(g.life / g.lifeMax, 0.0f, 1.0f) : 0.0f;
         const float gripFrac = g.gripMax > 0.0f ? std::clamp(g.grip / g.gripMax, 0.0f, 1.0f) : 0.0f;
+        const float chargeFrac = std::clamp(g.charge / 100.0f, 0.0f, 1.0f);
         const bool lowLife = lifeFrac < 0.25f;
         const float pulse = lowLife ? 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 7.0f) : 0.0f;
 
@@ -224,7 +251,7 @@ namespace ps4hud
         const float circleX = right - radius;
         const float gap = 20.0f * unit;
         const float circleY = healthY - gap - radius;
-        gripGauge(circleX, circleY, radius, g.gripMax, gripFrac, frame, track, grip);
+        gripGauge(circleX, circleY, radius, g.gripMax, gripFrac, chargeFrac, frame, track, grip);
     }
 #endif
 }
