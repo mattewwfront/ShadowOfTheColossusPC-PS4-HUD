@@ -82,6 +82,7 @@ cmd_configure() {
     # shellcheck disable=SC2086
     cmake -S "$ROOT/PS2Recomp" -B "$CMAKE_DIR" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_FLAGS=-msse4.1 \
         -DPS2X_BUILD_STUDIO=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_ANALYZER=OFF \
         -DPS2X_ENABLE_AGRESSIVE_LOGS=OFF \
         "-DPS2X_RUNNER_DIRS=$RUNNER_DIR;$VU1REC_DIR;$ROOT/game/overrides" \
