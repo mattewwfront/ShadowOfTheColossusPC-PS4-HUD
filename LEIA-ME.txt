@@ -1,0 +1,41 @@
+Shadow of the Colossus PC - PS4 HUD (Linux x86_64)
+
+Pacote do fork mattewwfront/ShadowOfTheColossusPC-PS4-HUD com o HUD estilo
+remake de PS4 (barra de vida e medidor de agarre) e a opção de HUD Original.
+
+COMO USAR
+
+1. Extraia esta pasta.
+2. Coloque nesta mesma pasta:
+   - a sua ISO do jogo (versão USA, SCUS-97472; também aceita .zip com a ISO);
+   - o seu save/cartão de memória PS2 no formato .ps2 (8 MB, ex. Mcd001.ps2).
+3. Execute no terminal, dentro da pasta:
+
+   ./jogar.sh
+
+Na primeira execução o script extrai a ISO, recompila o jogo localmente e
+abre o jogo. Isso pode demorar e usa no máximo 2 tarefas paralelas.
+Depois, ./jogar.sh abre o jogo direto.
+
+Também é possível passar a ISO por caminho:
+
+   ./jogar.sh /caminho/para/ShadowOfTheColossus.iso
+
+O save .ps2 que estiver nesta pasta é usado como cartão do slot 1
+(memcards/Mcd001.ps2 aponta para ele). O jogo grava direto nesse arquivo.
+Se houver mais de um .ps2 na pasta, o script prefere Mcd001.ps2.
+
+HUD PS4
+
+No jogo, abra F1 > Tela e som > HUD > Estilo do HUD.
+Escolha "Remake de PS4" (padrão) ou "Original".
+Atalho por ambiente: SOTC_HUD_STYLE=ps4 ./jogar.sh
+                    SOTC_HUD_STYLE=original ./jogar.sh
+
+DEPENDÊNCIAS (CachyOS/Arch)
+
+cmake, ninja, clang, pkgconf, libarchive, ffmpeg, glfw, libx11, mesa.
+O log do jogo fica em logs/play.log.
+
+O pacote não contém ISO, BIOS, ROM nem código do jogo gerado a partir do disco.
+Shadow of the Colossus pertence à Sony / Team Ico. Projeto independente.

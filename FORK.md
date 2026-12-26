@@ -53,5 +53,17 @@ git push origin main   # somente no nosso fork
 
 O script busca `upstream/main` e faz merge na `main` local. Nossos commits
 permanecem; conflitos, se houver, são resolvidos localmente (o `rerere` está
-ativo para reaproveitar resoluções). Nada é enviado ao repositório original e
-nenhuma Release é publicada.
+ativo para reaproveitar resoluções). Nada é enviado ao repositório original.
+
+## Release portátil
+
+A Release `ps4-hud-v1.0.0` traz o pacote
+`ShadowOfTheColossusPC-PS4-HUD-linux-x86_64.tar.gz` (somente código-fonte do
+fork, sem ISO nem código do jogo). Para usar:
+
+1. Extraia o pacote.
+2. Coloque a ISO USA (SCUS-97472) e o save `.ps2` na mesma pasta.
+3. Rode `./jogar.sh`. Na primeira vez ele extrai a ISO, compila e inicia o
+   jogo; depois abre direto. O save da pasta vira o cartão do slot 1.
+
+As Releases ficam somente no nosso fork: `mattewwfront/ShadowOfTheColossusPC-PS4-HUD`.
