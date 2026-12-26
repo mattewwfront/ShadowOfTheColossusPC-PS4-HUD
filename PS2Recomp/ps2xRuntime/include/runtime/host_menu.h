@@ -21,6 +21,15 @@ namespace hostmenu
     inline constexpr float kOriginalAspect = 4.0f / 3.0f;
     inline constexpr float kWidescreenAspect = 16.0f / 9.0f;
 
+    // Player HUD style. Original keeps the game's own life bar and grip ring;
+    // PS4 remake replaces them with the host-drawn bars (see runtime/ps4_hud.h).
+    enum HudStyle
+    {
+        kHudOriginal = 0,
+        kHudPs4 = 1,
+        kHudStyleCount,
+    };
+
     struct Settings
     {
         std::atomic<bool> exactAlpha{true}; // GPU renderer: alpha-fail pass
@@ -33,6 +42,9 @@ namespace hostmenu
         std::atomic<bool> fullscreen{false};
         std::atomic<int> volume{10};   // 0..10
         std::atomic<int> language{0};  // 0 auto, 1 Portuguese, 2 English
+        std::atomic<int> hudStyle{kHudPs4};
+        // Set when the game's PS4 HUD hook is installed (desktop SOTC USA).
+        std::atomic<bool> ps4HudAvailable{false};
 #if defined(_WIN32) || defined(__ANDROID__) || (defined(__linux__) && !defined(__ANDROID__))
         std::atomic<bool> vsync{true};
         std::atomic<int> windowResolution{0};

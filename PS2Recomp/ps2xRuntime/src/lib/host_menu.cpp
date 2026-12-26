@@ -130,6 +130,11 @@ namespace
             {"System", "Sistema"},
             {"Display", "Tela"},
             {"Frame counter", "Contador de FPS"},
+            {"HUD style", "Estilo do HUD"},
+            {"PS4 remake", "Remake de PS4"},
+            {"Original", "Original"},
+            {"Original keeps the game's own life and grip bars. PS4 remake draws the new life and grip bars over the game instead.",
+             "Original mantém as barras de vida e agarre do próprio jogo. Remake de PS4 desenha as novas barras de vida e agarre por cima do jogo."},
             {"Sound", "Som"},
             {"About", "Sobre"},
             {"Resume", "Continuar"},
@@ -252,6 +257,7 @@ namespace
         kExactAlpha,
         kShowFps,
         kFpsPosition,
+        kHudStyle,
         kScreen,
 #ifdef PS2X_DESKTOP_VIDEO
         kVSync,
@@ -286,6 +292,8 @@ namespace
         {kShowFps, "Show FPS", "Shows the game's frame rate in the corner of the screen."},
 #endif
         {kFpsPosition, "FPS position", "Where the frame counter is shown."},
+        {kHudStyle, "HUD style",
+         "Original keeps the game's own life and grip bars. PS4 remake draws the new life and grip bars over the game instead."},
         {kScreen, "Screen mode",
          "Fit keeps the original 4:3 view. Widescreen adapts the camera to the display aspect. "
          "Stretch fills the screen. Sharp uses the largest whole multiple of the original size."},
@@ -418,6 +426,7 @@ namespace
                     rows.push_back({Row::Tuning, i});
             rows.push_back({Row::Setting, kShowFps, "Frame counter"});
             rows.push_back({Row::Setting, kFpsPosition, nullptr, true});
+            rows.push_back({Row::Setting, kHudStyle, "HUD"});
             rows.push_back({Row::Setting, kVolume, "Sound"});
         }
         else if (tab == kSystemTab)
@@ -703,6 +712,11 @@ namespace
             static const char *positions[kFpsPositionCount] = {"Top left", "Top right", "Bottom left", "Bottom centre", "Bottom right"};
             return T(positions[g_fpsPosition]);
         }
+        case kHudStyle:
+        {
+            static const char *styles[kHudStyleCount] = {"Original", "PS4 remake"};
+            return T(styles[std::clamp(g_settings.hudStyle.load(), 0, kHudStyleCount - 1)]);
+        }
 #ifdef PS2X_DESKTOP_VIDEO
         case kVSync: return T(g_settings.vsync ? "On" : "Off");
         case kFullscreen: return T(g_settings.fullscreen ? "On" : "Off");
@@ -767,6 +781,7 @@ namespace
         if (!f)
             return;
         std::fprintf(f, "fps_position=%d\n", g_fpsPosition);
+        std::fprintf(f, "hud_style=%d\n", g_settings.hudStyle.load());
         std::fprintf(f, "exact_alpha=%d\nshow_fps=%d\nscreen=%d\nfullscreen=%d\nvolume=%d\nlanguage=%d\n", g_settings.exactAlpha ? 1 : 0,
                      g_settings.showFps ? 1 : 0, g_settings.screenMode.load(), g_settings.fullscreen ? 1 : 0,
                      g_settings.volume.load(), g_settings.language.load());
@@ -810,6 +825,7 @@ namespace
         case kExactAlpha: g_settings.exactAlpha = !g_settings.exactAlpha; break;
         case kShowFps: g_settings.showFps = !g_settings.showFps; break;
         case kFpsPosition: g_fpsPosition = (g_fpsPosition + kFpsPositionCount + dir) % kFpsPositionCount; break;
+        case kHudStyle: g_settings.hudStyle = (g_settings.hudStyle.load() + kHudStyleCount + dir) % kHudStyleCount; break;
 #ifdef PS2X_DESKTOP_VIDEO
         case kVSync: g_settings.vsync = !g_settings.vsync; break;
         case kFullscreen: g_settings.fullscreen = !g_settings.fullscreen; break;
@@ -1409,9 +1425,22 @@ void load()
         g_open = true;
         g_tab = std::clamp(std::atoi(open), 0, kTabCount - 1);
     }
+    const auto applyHudStyleEnv = []
+    {
+        const char *hud = std::getenv("SOTC_HUD_STYLE");
+        if (!hud)
+            return;
+        if (!std::strcmp(hud, "original") || !std::strcmp(hud, "0"))
+            g_settings.hudStyle = kHudOriginal;
+        else if (!std::strcmp(hud, "ps4") || !std::strcmp(hud, "1"))
+            g_settings.hudStyle = kHudPs4;
+    };
     FILE *f = std::fopen(kSettingsPath, "r");
     if (!f)
+    {
+        applyHudStyleEnv();
         return;
+    }
     char key[64];
     float number = 0.0f;
     while (std::fscanf(f, " %63[^=]=%f", key, &number) == 2)
@@ -1422,6 +1451,7 @@ void load()
         if (!std::strcmp(key, "exact_alpha")) g_settings.exactAlpha = value != 0;
         else if (!std::strcmp(key, "show_fps")) g_settings.showFps = value != 0;
         else if (!std::strcmp(key, "fps_position")) g_fpsPosition = std::clamp(value, 0, kFpsPositionCount - 1);
+        else if (!std::strcmp(key, "hud_style")) g_settings.hudStyle = std::clamp(value, 0, kHudStyleCount - 1);
         else if (!std::strcmp(key, "screen")) g_settings.screenMode = value >= 0 && value < kScreenModeCount ? value : kScreenFit;
         else if (!std::strcmp(key, "fullscreen")) g_settings.fullscreen = value != 0;
 #ifdef PS2X_DESKTOP_VIDEO
@@ -1436,6 +1466,7 @@ void load()
         else if (!std::strcmp(key, "language")) g_settings.language = std::clamp(value, 0, 2);
     }
     std::fclose(f);
+    applyHudStyleEnv();
 }
 
 #if defined(PS2X_DESKTOP_VIDEO) && !defined(__ANDROID__)

@@ -26,6 +26,7 @@
 #include "runtime/state_manager.h"
 #include "runtime/desktop_input.h"
 #include "runtime/desktop_video.h"
+#include "runtime/ps4_hud.h"
 #if defined(PS2X_DESKTOP_VIDEO)
 #include "coop/coop_view.h"
 #endif
@@ -3615,6 +3616,22 @@ void PS2Runtime::run()
                                     screenMode, hostFrame, video.upscaleFsr, native_renderer::tuning().fxaa);
                 coop_view::capture(shown, static_cast<int>(presentWidth), static_cast<int>(presentHeight), hostFrameFlipY,
                                    screenMode == hostmenu::kScreenWidescreen ? hostmenu::kWidescreenAspect : hostmenu::kOriginalAspect);
+#if !defined(__ANDROID__) && (defined(_WIN32) || defined(__linux__))
+                if (!directVulkan && !hostmenu::isOpen() &&
+                    video.hudStyle.load(std::memory_order_relaxed) == hostmenu::kHudPs4 &&
+                    video.ps4HudAvailable.load(std::memory_order_relaxed))
+                {
+                    const ps4hud::Gauges gauges = ps4hud::read(m_memory.getRDRAM());
+                    if (gauges.visible)
+                    {
+                        const Rectangle area = desktop_video::destination(
+                            GetScreenWidth(), GetScreenHeight(),
+                            static_cast<int>(std::max(1u, presentWidth)),
+                            static_cast<int>(std::max(1u, presentHeight)), screenMode);
+                        ps4hud::draw(gauges, area);
+                    }
+                }
+#endif
             }
             const auto overlayStart = tracePresentation("filters", filterStart);
 #else

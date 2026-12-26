@@ -699,17 +699,18 @@ if(PS2X_IS_ANDROID)
             VISIBILITY_INLINES_HIDDEN YES
         )
     endif()
-    # Hand-written overrides contain file-local helpers with repeated names.
-    foreach(source IN LISTS RUNNER_SRC_FILES)
-        if(source MATCHES "/overrides/[^/]*\\.cpp$")
-            set_source_files_properties("${source}" PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
-        endif()
-    endforeach()
 else()
     add_executable(ps2EntryRunner
         ${RUNNER_SRC_FILES}
     )
 endif()
+
+# Hand-written overrides contain file-local helpers with repeated names.
+foreach(source IN LISTS RUNNER_SRC_FILES)
+    if(source MATCHES "/overrides/[^/]*\\.cpp$")
+        set_source_files_properties("${source}" PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
+    endif()
+endforeach()
 
 if(PS2X_ENABLE_RUNNER_UNITY_BUILD)
     set_target_properties(ps2EntryRunner PROPERTIES

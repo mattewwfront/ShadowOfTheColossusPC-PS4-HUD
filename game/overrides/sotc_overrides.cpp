@@ -24,6 +24,7 @@
 
 void installSotcNative(PS2Runtime &runtime); // sotc_native.cpp
 namespace sotc_widescreen { void install(PS2Runtime &runtime); }
+#include "sotc_ps4_hud.h"
 #include "sotc_decomp.h"
 #include "decomp_ground_support.h"
 #include "sotc_assists.h"
@@ -931,6 +932,7 @@ namespace
 #endif
             installSotcNative(runtime);
             sotc_widescreen::install(runtime);
+            sotc_ps4_hud::install(runtime);
         }
         sysnative::install(runtime);
         sotc_decomp::install(runtime);
