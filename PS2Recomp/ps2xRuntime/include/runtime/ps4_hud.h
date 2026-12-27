@@ -35,6 +35,7 @@ namespace ps4hud
     constexpr uint32_t kGameFWork = 0x01465B70u;
     constexpr uint32_t kTitleActive = 0x01466DB4u; // title menu, backdrop or options
     constexpr uint32_t kAttractMode = 0x01465E38u; // title attract mode
+    constexpr uint32_t kActiveDemo = 0x01465AC0u; // active scripted cutscene / demo (bit 0)
 
     struct Gauges
     {
@@ -129,6 +130,7 @@ namespace ps4hud
             return g;
         if (readU32(ram, kTitleActive) != 0u || readU32(ram, kAttractMode) != 0u)
             return g;
+        const bool inCutscene = (readU32(ram, kActiveDemo) & 1u) != 0u;
         const uint32_t maxima = readU32(ram, kGameFWork);
         if (!inRam(maxima, 13u * sizeof(float)))
             return g;
@@ -144,7 +146,15 @@ namespace ps4hud
                             bossTarget > 0.0f && bossTarget <= 2.0f &&
                             bossLife >= 0.0f && bossLife <= 1.0f + 1e-3f;
         g.bossLife = bossOk ? std::clamp(bossLife, 0.0f, 1.0f) : 0.0f;
-        g.bossVisible = bossOk && g.bossLife > 0.0005f;
+        if (inCutscene)
+        {
+            // Scripted cutscenes freeze the attack charge at its last value,
+            // so the grip circle would stay full. Drop it while a demo runs.
+            g.charge = 0.0f;
+            g.bossVisible = false;
+        }
+        else
+            g.bossVisible = bossOk && g.bossLife > 0.0005f;
         g.charge = filteredCharge(g.charge, g.bossVisible);
         g.lifeMax = readF32(ram, maxima + 11u * sizeof(float));
         g.gripMax = readF32(ram, maxima + 12u * sizeof(float));
