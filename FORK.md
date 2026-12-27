@@ -15,12 +15,17 @@ Fork independente de `GenissonEmilio/ShadowOfTheColossusPC` mantido em
 O HUD PS4 desenha a barra de vida (vermelha, canto inferior direito) e o
 medidor de agarre (amarelo, círculo com cauda acima da vida) a partir dos
 valores reais do jogo (`0x011E3EE4` vida, `0x011E3EE0` agarre e máximos em
-`_gameFWorkChk`). Enquanto a força do ataque carregado cresce (estocada
+`_gameFWorkChk`). Cada barra tem um medalhão de leão na ponta esquerda.
+Enquanto a força do ataque carregado cresce (estocada
 carregada, puxada do arco e salto carregado), uma luz branca enche o círculo
 a partir do centro e pulsa quando atinge o máximo, como no jogo original
-(`0x011E3EE8`, força de ataque de 0 a 100). Com ele ativo, o script original `playerlifebar_script`
-(`0x013F93D8`) é ignorado para não sobrepor os dois HUDs. Ícone da arma, barra
-do colosso, menus e mira continuam originais. A opção Original restaura o HUD
+(`0x011E3EE8`, força de ataque de 0 a 100). Quando o colosso morre, essa luz
+escoa até sumir em cerca de 1,5 s, mesmo que o jogo pare de atualizar a força.
+A vida do colosso aparece no topo central (`0x01466B90`, 0 a 1, e
+`0x01466B98`, alvo da barra) e desce a cada golpe. Com o HUD PS4 ativo, o script
+original `playerlifebar_script`
+(`0x013F93D8`) é ignorado para não sobrepor os dois HUDs. Ícone da arma, menus e
+mira continuam originais. A opção Original restaura o HUD
 do jogo sem alterações.
 
 ## Build no CachyOS (sem Docker)

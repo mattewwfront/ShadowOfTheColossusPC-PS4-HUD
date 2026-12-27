@@ -1,16 +1,21 @@
 #pragma once
 // PS4-inspired gameplay HUD for Shadow of the Colossus (SCUS-97472).
 //
-// The values come from the game's own player globals:
+// The values come from the game's own globals:
 //   0x011E3EE4 life, 0x011E3EE0 grip, 0x011E3EE8 attack charge (0..100: charged
 //   sword stab, bow draw and charged jump, raised by updatePowerWork),
-//   _gameFWorkChk (+0x01465B70) entry 11 maximum life and entry 12 maximum grip.
+//   _gameFWorkChk (+0x01465B70) entry 11 maximum life and entry 12 maximum grip,
+//   0x01466B90 colossus life (0..1) and 0x01466B98 its bar target (> 0 while a
+//   colossus bar is in use).
 // The drawing uses only raylib primitives and sits over the game picture,
 // anchored to the picture's bottom-right corner like the 2018 remake:
-// a yellow grip circle with a tail above the health bar. While the attack
-// charge builds, a white light fills the circle from its centre.
+// a yellow grip circle with a tail above the health bar, both with a lion
+// medallion. While the attack charge builds, a white light fills the circle
+// from its centre; it drains when the colossus dies. The colossus life bar
+// sits at the top centre.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -25,6 +30,8 @@ namespace ps4hud
     constexpr uint32_t kLifeAddress = 0x011E3EE4u;
     constexpr uint32_t kGripAddress = 0x011E3EE0u;
     constexpr uint32_t kChargeAddress = 0x011E3EE8u; // attack power, 0..100
+    constexpr uint32_t kBossLifeAddress = 0x01466B90u; // colossus life, 0..1
+    constexpr uint32_t kBossBarTargetAddress = 0x01466B98u; // boss bar target
     constexpr uint32_t kGameFWork = 0x01465B70u;
     constexpr uint32_t kTitleActive = 0x01466DB4u; // title menu, backdrop or options
     constexpr uint32_t kAttractMode = 0x01465E38u; // title attract mode
@@ -34,7 +41,9 @@ namespace ps4hud
         float life = 0.0f, lifeMax = 0.0f;
         float grip = 0.0f, gripMax = 0.0f;
         float charge = 0.0f; // 0..100, strength of the charged stab, bow or jump
+        float bossLife = 0.0f; // 0..1, life of the active colossus
         bool visible = false;
+        bool bossVisible = false;
     };
 
     inline bool inRam(uint32_t address, uint32_t size)
@@ -56,6 +65,61 @@ namespace ps4hud
         return value;
     }
 
+    // The game stops updating the attack charge when the colossus dies (the
+    // player control stops before resetAttackPower runs), so the last hit's
+    // white light would stay in the grip circle after the battle. This filter
+    // follows the game value and drains the shown charge when a colossus
+    // fight ends; it reads the game value again once that one changes.
+    inline float filteredCharge(float charge, bool bossAlive)
+    {
+        struct Filter
+        {
+            std::chrono::steady_clock::time_point last{};
+            bool started = false;
+            float game = -1.0f;
+            float shown = 0.0f;
+            bool draining = false;
+            bool stale = false;
+            bool bossFight = false;
+        };
+        static Filter filter;
+
+        const auto now = std::chrono::steady_clock::now();
+        float dt = 0.0f;
+        if (filter.started)
+            dt = std::clamp(std::chrono::duration<float>(now - filter.last).count(), 0.0f, 0.1f);
+        filter.started = true;
+        filter.last = now;
+
+        if (charge != filter.game)
+        {
+            filter.game = charge;
+            filter.draining = false;
+            filter.stale = false;
+            filter.shown = charge;
+        }
+        if (bossAlive)
+            filter.bossFight = true;
+        else if (filter.bossFight)
+        {
+            filter.bossFight = false;
+            if (filter.shown > 0.0f)
+                filter.draining = true;
+        }
+        if (filter.draining)
+        {
+            filter.shown = std::max(0.0f, filter.shown - dt * (100.0f / 1.5f)); // ~1.5 s
+            if (filter.shown <= 0.0f)
+            {
+                filter.draining = false;
+                filter.stale = true; // the game value is still the leftover
+            }
+        }
+        if (filter.stale)
+            filter.shown = 0.0f;
+        return filter.shown;
+    }
+
     // Reads the player's life and grip and checks that they belong to a live
     // gameplay frame (not the title, attract mode, or unloaded stage data).
     inline Gauges read(const uint8_t *ram)
@@ -74,6 +138,14 @@ namespace ps4hud
         g.charge = readF32(ram, kChargeAddress);
         if (!std::isfinite(g.charge) || g.charge < 0.0f || g.charge > 100.0f)
             g.charge = 0.0f;
+        const float bossLife = readF32(ram, kBossLifeAddress);
+        const float bossTarget = readF32(ram, kBossBarTargetAddress);
+        const bool bossOk = std::isfinite(bossLife) && std::isfinite(bossTarget) &&
+                            bossTarget > 0.0f && bossTarget <= 2.0f &&
+                            bossLife >= 0.0f && bossLife <= 1.0f + 1e-3f;
+        g.bossLife = bossOk ? std::clamp(bossLife, 0.0f, 1.0f) : 0.0f;
+        g.bossVisible = bossOk && g.bossLife > 0.0005f;
+        g.charge = filteredCharge(g.charge, g.bossVisible);
         g.lifeMax = readF32(ram, maxima + 11u * sizeof(float));
         g.gripMax = readF32(ram, maxima + 12u * sizeof(float));
 
@@ -153,6 +225,34 @@ namespace ps4hud
         }
     }
 
+    // A small lion head medallion: gold rim, dark field, amber mane and face.
+    inline void lionIcon(float cx, float cy, float r, Color ring)
+    {
+        const Color mane{233, 178, 80, 255};
+        const Color face{248, 210, 126, 255};
+        const Color dark{32, 22, 16, 240};
+        const Color light{255, 236, 190, 255};
+
+        DrawCircleV({cx + r * 0.08f, cy + r * 0.16f}, r * 1.12f, Color{0, 0, 0, 110});
+        DrawCircleV({cx, cy}, r, ring);
+        DrawCircleV({cx, cy}, r * 0.84f, dark);
+        // Mane: a ring of rounded tufts around the face.
+        for (int i = 0; i < 12; i++)
+        {
+            const float a = static_cast<float>(i) * 6.2831853f / 12.0f;
+            const float tuft = (i % 2 == 0) ? r * 0.60f : r * 0.54f;
+            DrawCircleV({cx + std::cos(a) * tuft, cy + std::sin(a) * tuft}, r * 0.19f, mane);
+        }
+        // Ears, face, muzzle, eyes and nose.
+        DrawCircleV({cx - r * 0.30f, cy - r * 0.42f}, r * 0.15f, face);
+        DrawCircleV({cx + r * 0.30f, cy - r * 0.42f}, r * 0.15f, face);
+        DrawCircleV({cx, cy + r * 0.02f}, r * 0.42f, face);
+        DrawEllipse(static_cast<int>(cx), static_cast<int>(cy + r * 0.22f), r * 0.25f, r * 0.20f, light);
+        DrawCircleV({cx - r * 0.16f, cy - r * 0.10f}, r * 0.08f, dark);
+        DrawCircleV({cx + r * 0.16f, cy - r * 0.10f}, r * 0.08f, dark);
+        DrawTriangle({cx - r * 0.09f, cy + r * 0.08f}, {cx + r * 0.09f, cy + r * 0.08f}, {cx, cy + r * 0.20f}, dark);
+    }
+
     inline void gripGauge(float circleX, float circleY, float radius, float maxGrip, float fraction,
                           float charge, Color frame, Color track, Color fill)
     {
@@ -179,6 +279,10 @@ namespace ps4hud
             capsule(tailLeft, tailY, tailWidth, tailHeight, fill);
             EndScissorMode();
         }
+
+        // Lion medallion at the left tip of the stamina bar.
+        const float lionR = radius * 0.80f;
+        lionIcon(tailLeft - lionR * 0.75f, circleY, lionR, frame);
 
         // Circle with the grip meter as a yellow arc.
         const Vector2 centre{circleX, circleY};
@@ -245,6 +349,22 @@ namespace ps4hud
         const float healthX = right - healthWidth;
         const float healthY = bottom - healthHeight;
         healthBar(healthX, healthY, healthWidth, healthHeight, lifeFrac, frame, track, healthFill, highlight, pulse);
+        // Lion medallion at the left end of the health bar.
+        const float lionR = 9.0f * unit;
+        lionIcon(healthX - lionR * 0.75f, healthY + healthHeight * 0.5f, lionR, frame);
+
+        // Colossus life bar at the top centre. The original bar is part of the
+        // skipped HUD script, so it is drawn here while a colossus is alive.
+        if (g.bossVisible && g.bossLife > 0.0f)
+        {
+            const Color bossFill{214, 74, 58, 250};
+            const Color bossHighlight{255, 168, 132, 105};
+            const float bossWidth = 260.0f * unit;
+            const float bossHeight = 8.0f * unit;
+            const float bossX = area.x + (area.width - bossWidth) * 0.5f;
+            const float bossY = area.y + 30.0f * unit;
+            healthBar(bossX, bossY, bossWidth, bossHeight, g.bossLife, frame, track, bossFill, bossHighlight, 0.0f);
+        }
 
         // Grip circle and tail above the health bar.
         const float radius = 10.5f * unit;
